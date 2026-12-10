@@ -1,0 +1,8 @@
+# Copiez ce fichier en key.properties (même dossier) et mettez les mots de
+# passe choisis lors de la création de la clé. key.properties n'est jamais
+# envoyé sur GitHub. Gardez une copie de la clé ET des mots de passe en lieu
+# sûr : sans eux, impossible de publier une mise à jour sur le Play Store.
+storePassword=VOTRE_MOT_DE_PASSE
+keyPassword=VOTRE_MOT_DE_PASSE
+keyAlias=upload
+storeFile=app/upload-keystore.jks
