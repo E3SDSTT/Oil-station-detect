@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../config.dart';
+import '../../main.dart';
 import '../../services/demo_repository.dart';
 import '../../services/repository.dart';
 import '../../utils.dart';
 
-/// Connexion du commerçant par numéro de téléphone + code reçu par SMS.
+/// Connexion du gérant de station par numéro de téléphone + code reçu par SMS.
 class ConnexionScreen extends StatefulWidget {
   const ConnexionScreen({super.key});
 
@@ -73,7 +74,7 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
     // L'écran parent écoute la session et passe à la suite automatiquement.
     await _executer(() async {
       await _repo.verifierCodeSms(_telEnvoye!, code);
-      await _repo.enregistrerProfil(role: 'commercant', telephone: _telEnvoye);
+      await _repo.enregistrerProfil(role: roleGerant, telephone: _telEnvoye);
     });
   }
 
@@ -84,7 +85,7 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text('Espace commerçant',
+        Text('Espace gérant de station',
             style: theme.textTheme.headlineSmall
                 ?.copyWith(fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),

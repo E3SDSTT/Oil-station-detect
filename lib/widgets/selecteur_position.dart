@@ -5,7 +5,7 @@ import 'package:latlong2/latlong.dart';
 import '../services/location_service.dart';
 import 'fond_carte.dart';
 
-/// Carte où le commerçant épingle l'emplacement de sa boutique
+/// Carte où le gérant épingle l'emplacement de sa station
 /// (toucher la carte pour déplacer l'épingle).
 class SelecteurPosition extends StatefulWidget {
   final LatLng position;

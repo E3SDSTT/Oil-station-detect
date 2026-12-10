@@ -47,3 +47,19 @@ Uri lienItineraire(LatLng destination) => Uri.https(
         'destination': '${destination.latitude},${destination.longitude}',
       },
     );
+
+/// « il y a 5 min », « il y a 2 h », « il y a 3 j ».
+String formaterIlYa(DateTime date, {DateTime? maintenant}) {
+  final d = (maintenant ?? DateTime.now()).difference(date);
+  if (d.inMinutes < 1) return "à l'instant";
+  if (d.inMinutes < 60) return 'il y a ${d.inMinutes} min';
+  if (d.inHours < 24) return 'il y a ${d.inHours} h';
+  return 'il y a ${d.inDays} j';
+}
+
+/// Lit un prix saisi (« 1 250 », « 700,5 »). `null` si vide ou invalide.
+double? lirePrix(String texte) {
+  final p = double.tryParse(
+      texte.replaceAll(RegExp(r'\s'), '').replaceAll(',', '.'));
+  return (p == null || p < 0) ? null : p;
+}

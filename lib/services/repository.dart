@@ -1,6 +1,7 @@
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../config.dart';
 import '../models/models.dart';
 
 /// Accès aux données. Deux implémentations :
@@ -12,7 +13,7 @@ abstract class Repository {
 
   bool get estDemo => false;
 
-  // ---------------------------------------------------------------- Auth
+  // ---------------------------------------------------------------- Auth (gérant)
 
   bool get connecte;
   String? get telephoneConnecte;
@@ -25,24 +26,40 @@ abstract class Repository {
   Future<void> deconnexion();
   Future<void> enregistrerProfil({required String role, String? telephone});
 
-  // ---------------------------------------------------------------- Recherche
+  // ---------------------------------------------------------------- Automobiliste
 
-  Future<List<ResultatRecherche>> rechercher(
-    String terme,
+  /// Les [max] stations les plus proches de [position], sans limite de
+  /// distance (tout le Togo). Avec [carburant] : seulement celles où le
+  /// gérant l'indique disponible. Avec [region] : seulement cette région.
+  Future<List<ResultatStation>> stationsProches(
     LatLng position, {
-    int rayonM = 5000,
+    Carburant? carburant,
+    String? region,
+    int max = AppConfig.maxResultats,
   });
 
-  // ---------------------------------------------------------------- Catalogue
+  Future<Station?> station(String id);
+  Future<List<EtatCarburant>> carburants(String stationId);
 
-  Future<List<Categorie>> categories();
-  Future<Boutique?> boutique(String id);
-  Future<Boutique?> maBoutique();
-  Future<Boutique> enregistrerBoutique(Boutique b);
-  Future<List<Produit>> produits(String boutiqueId);
-  Future<void> ajouterProduit(Produit p);
-  Future<void> changerStock(String produitId, bool enStock);
-  Future<void> supprimerProduit(String produitId);
+  /// Signalement anonyme d'un automobiliste : « il y en a » / « rupture ».
+  Future<void> signaler(String stationId, Carburant c, {required bool disponible});
+
+  // ---------------------------------------------------------------- Gérant
+
+  Future<Station?> maStation();
+  Future<Station> enregistrerStation(Station s);
+
+  /// Crée ou met à jour l'état d'un carburant de la station du gérant.
+  /// Remet à zéro les signalements en cours pour ce carburant.
+  Future<void> majCarburant(
+    String stationId,
+    Carburant c, {
+    required bool disponible,
+    double? prix,
+  });
+
+  /// Le carburant n'est plus proposé par la station.
+  Future<void> retirerCarburant(String stationId, Carburant c);
 }
 
 class SupabaseRepository extends Repository {
@@ -79,81 +96,93 @@ class SupabaseRepository extends Repository {
       });
 
   @override
-  Future<List<ResultatRecherche>> rechercher(
-    String terme,
+  Future<List<ResultatStation>> stationsProches(
     LatLng position, {
-    int rayonM = 5000,
+    Carburant? carburant,
+    String? region,
+    int max = AppConfig.maxResultats,
   }) async {
-    final lignes = await _db.rpc('rechercher_a_proximite', params: {
-      'q': terme,
-      'lat': position.latitude,
-      'lng': position.longitude,
-      'rayon_m': rayonM,
+    final lignes = await _db.rpc('stations_proches', params: {
+      'p_lat': position.latitude,
+      'p_lng': position.longitude,
+      'p_carburant': carburant?.code,
+      'p_region': region,
+      'p_max': max,
     }) as List<dynamic>;
     return lignes
-        .map((l) => ResultatRecherche.fromMap(l as Map<String, dynamic>))
+        .map((l) => ResultatStation.fromMap(l as Map<String, dynamic>))
         .toList();
   }
 
   @override
-  Future<List<Categorie>> categories() async {
-    final lignes = await _db.from('categories').select().order('nom');
-    return lignes.map(Categorie.fromMap).toList();
-  }
-
-  @override
-  Future<Boutique?> boutique(String id) async {
+  Future<Station?> station(String id) async {
     final ligne =
-        await _db.from('boutiques').select().eq('id', id).maybeSingle();
-    return ligne == null ? null : Boutique.fromMap(ligne);
+        await _db.from('stations').select().eq('id', id).maybeSingle();
+    return ligne == null ? null : Station.fromMap(ligne);
   }
 
   @override
-  Future<Boutique?> maBoutique() async {
+  Future<List<EtatCarburant>> carburants(String stationId) async {
+    final lignes = await _db
+        .rpc('etat_carburants', params: {'p_station': stationId});
+    return EtatCarburant.listeDepuis(lignes);
+  }
+
+  @override
+  Future<void> signaler(String stationId, Carburant c,
+          {required bool disponible}) =>
+      _db.rpc('signaler', params: {
+        'p_station': stationId,
+        'p_carburant': c.code,
+        'p_disponible': disponible,
+      });
+
+  @override
+  Future<Station?> maStation() async {
     final id = _utilisateurId;
     if (id == null) return null;
     final ligne = await _db
-        .from('boutiques')
+        .from('stations')
         .select()
-        .eq('proprietaire_id', id)
+        .eq('gerant_id', id)
+        .order('cree_le')
         .limit(1)
         .maybeSingle();
-    return ligne == null ? null : Boutique.fromMap(ligne);
+    return ligne == null ? null : Station.fromMap(ligne);
   }
 
   @override
-  Future<Boutique> enregistrerBoutique(Boutique b) async {
-    final donnees = {...b.toMap(), 'proprietaire_id': _utilisateurId};
-    final ligne = b.id == null
-        ? await _db.from('boutiques').insert(donnees).select().single()
+  Future<Station> enregistrerStation(Station s) async {
+    final donnees = {...s.toMap(), 'gerant_id': _utilisateurId};
+    final ligne = s.id == null
+        ? await _db.from('stations').insert(donnees).select().single()
         : await _db
-            .from('boutiques')
+            .from('stations')
             .update(donnees)
-            .eq('id', b.id!)
+            .eq('id', s.id!)
             .select()
             .single();
-    return Boutique.fromMap(ligne);
+    return Station.fromMap(ligne);
   }
 
   @override
-  Future<List<Produit>> produits(String boutiqueId) async {
-    final lignes = await _db
-        .from('produits')
-        .select()
-        .eq('boutique_id', boutiqueId)
-        .order('nom');
-    return lignes.map(Produit.fromMap).toList();
-  }
+  Future<void> majCarburant(
+    String stationId,
+    Carburant c, {
+    required bool disponible,
+    double? prix,
+  }) =>
+      _db.from('carburants_station').upsert({
+        'station_id': stationId,
+        'carburant': c.code,
+        'disponible': disponible,
+        'prix': prix,
+      });
 
   @override
-  Future<void> ajouterProduit(Produit p) =>
-      _db.from('produits').insert(p.toMap());
-
-  @override
-  Future<void> changerStock(String produitId, bool enStock) =>
-      _db.from('produits').update({'en_stock': enStock}).eq('id', produitId);
-
-  @override
-  Future<void> supprimerProduit(String produitId) =>
-      _db.from('produits').delete().eq('id', produitId);
+  Future<void> retirerCarburant(String stationId, Carburant c) => _db
+      .from('carburants_station')
+      .delete()
+      .eq('station_id', stationId)
+      .eq('carburant', c.code);
 }

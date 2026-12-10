@@ -13,9 +13,14 @@ class ResultatPosition {
 }
 
 class LocationService {
+  /// Source de la position : le GPS par défaut, remplaçable dans les tests.
+  static Future<ResultatPosition> Function() source = _positionGps;
+
   /// Position actuelle de l'appareil, ou Lomé si le GPS est indisponible.
-  /// La position n'est jamais enregistrée côté serveur pour l'acheteur.
-  static Future<ResultatPosition> positionActuelle() async {
+  /// La position n'est jamais enregistrée côté serveur pour l'automobiliste.
+  static Future<ResultatPosition> positionActuelle() => source();
+
+  static Future<ResultatPosition> _positionGps() async {
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
         return const ResultatPosition(

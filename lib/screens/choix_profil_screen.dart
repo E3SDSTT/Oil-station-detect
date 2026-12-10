@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../main.dart';
-import 'acheteur/recherche_screen.dart';
-import 'commercant/espace_commercant_screen.dart';
+import '../config.dart';
+import 'automobiliste/stations_screen.dart';
+import 'gerant/espace_gerant_screen.dart';
 
 class ChoixProfilScreen extends StatelessWidget {
   const ChoixProfilScreen({super.key});
@@ -14,9 +15,9 @@ class ChoixProfilScreen extends StatelessWidget {
     if (!context.mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => role == 'acheteur'
-            ? const RechercheScreen()
-            : const EspaceCommercantScreen(),
+        builder: (_) => role == roleAutomobiliste
+            ? const StationsScreen()
+            : const EspaceGerantScreen(),
       ),
     );
   }
@@ -32,33 +33,33 @@ class ChoixProfilScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Spacer(),
-              Icon(Icons.storefront, size: 64, color: theme.colorScheme.primary),
+              Icon(Icons.local_gas_station, size: 64, color: theme.colorScheme.primary),
               const SizedBox(height: 16),
               Text(
-                'ProxiMarket',
+                AppConfig.nomAppli,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.headlineMedium
                     ?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               Text(
-                'Trouvez qui vend ce que vous cherchez, près de chez vous.',
+                'Trouvez la station la plus proche qui a votre carburant, partout au Togo.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyLarge,
               ),
               const Spacer(),
               _CarteProfil(
-                icone: Icons.search,
-                titre: 'Je cherche un produit',
-                sousTitre: 'Acheteur : trouver les commerçants proches',
-                onTap: () => _choisir(context, 'acheteur'),
+                icone: Icons.directions_car_outlined,
+                titre: 'Je cherche du carburant',
+                sousTitre: 'Automobiliste : stations proches et disponibilités',
+                onTap: () => _choisir(context, roleAutomobiliste),
               ),
               const SizedBox(height: 12),
               _CarteProfil(
-                icone: Icons.store_mall_directory_outlined,
-                titre: 'Je vends des produits',
-                sousTitre: 'Commerçant : inscrire ma boutique',
-                onTap: () => _choisir(context, 'commercant'),
+                icone: Icons.local_gas_station_outlined,
+                titre: 'Je gère une station',
+                sousTitre: 'Gérant : stocks et prix de ma station',
+                onTap: () => _choisir(context, roleGerant),
               ),
               const Spacer(),
             ],

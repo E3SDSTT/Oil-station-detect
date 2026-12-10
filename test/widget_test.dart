@@ -1,60 +1,111 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:proximarket/config.dart';
 import 'package:proximarket/main.dart';
+import 'package:proximarket/models/models.dart';
+import 'package:proximarket/screens/automobiliste/fiche_station_screen.dart';
 import 'package:proximarket/services/demo_repository.dart';
+import 'package:proximarket/services/location_service.dart';
 import 'package:proximarket/services/repository.dart';
-import 'package:proximarket/utils.dart';
 
 void main() {
-  setUp(() => Repository.instance = DemoRepository());
+  late DemoRepository repo;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    repo = DemoRepository();
+    Repository.instance = repo;
+    // Pas de GPS en test : position fixe (Lomé).
+    LocationService.source =
+        () async => const ResultatPosition(AppConfig.positionParDefaut);
+  });
 
   testWidgets('premier lancement : choix du profil', (tester) async {
-    await tester.pumpWidget(const ProxiMarketApp());
-    expect(find.text('Je cherche un produit'), findsOneWidget);
-    expect(find.text('Je vends des produits'), findsOneWidget);
+    await tester.pumpWidget(const StationsApp());
+    expect(find.text('Je cherche du carburant'), findsOneWidget);
+    expect(find.text('Je gère une station'), findsOneWidget);
   });
 
-  test('démo : recherche triée par distance, tolère pluriel et accents',
-      () async {
-    final repo = Repository.instance;
-    final riz = await repo.rechercher('riz', AppConfig.positionParDefaut);
-    expect(riz, isNotEmpty);
-    for (var i = 1; i < riz.length; i++) {
-      expect(riz[i].distanceM, greaterThanOrEqualTo(riz[i - 1].distanceM));
-    }
-    // Agoè est à ~10 km de Lomé centre : hors du rayon de 5 km.
-    expect(riz.any((r) => r.boutiqueNom == 'Supérette Agoè'), isFalse);
-
-    final pagnes = await repo.rechercher('PAGNES', AppConfig.positionParDefaut);
-    expect(pagnes.single.boutiqueNom, 'Pagnes Vlisco Mama Kossiwa');
-
-    final ecouteurs =
-        await repo.rechercher('ecouteurs', const LatLng(6.1495, 1.2160));
-    expect(ecouteurs.single.boutiqueNom, 'Tokoin Phone Center');
+  testWidgets('un ancien rôle inconnu renvoie au choix du profil',
+      (tester) async {
+    await tester.pumpWidget(const StationsApp(roleInitial: 'acheteur'));
+    expect(find.text('Je cherche du carburant'), findsOneWidget);
   });
 
-  test('démo : connexion avec le code de démonstration', () async {
-    final repo = Repository.instance;
-    await expectLater(
-        repo.verifierCodeSms('+22890000000', '000000'), throwsException);
-    await repo.verifierCodeSms('+22890000000', DemoRepository.codeDemo);
-    expect(repo.connecte, isTrue);
-    expect(await repo.maBoutique(), isNull);
+  testWidgets('automobiliste : liste triée puis filtre carburant',
+      (tester) async {
+    await tester.pumpWidget(const StationsApp(roleInitial: roleAutomobiliste));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Stations proches'), findsOneWidget);
+    final titres = tester
+        .widgetList<ListTile>(find.byType(ListTile))
+        .map((t) => ((t.title as Row).children.first as Flexible).child)
+        .cast<Text>()
+        .map((t) => t.data)
+        .toList();
+    expect(titres.first, 'Station Démo Bè');
+    expect(find.text('Station Démo Tokoin'), findsOneWidget);
+
+    // Super : Tokoin (en rupture) disparaît, le prix s'affiche.
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Super'));
+    await tester.pumpAndSettle();
+    expect(find.text('Station Démo Tokoin'), findsNothing);
+    expect(find.text('Lomé · 700 FCFA/L'), findsOneWidget);
+
+    // Pétrole + région Savanes : aucune station.
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Pétrole'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String?>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Savanes').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Aucune station n\'indique de pétrole'),
+        findsOneWidget);
   });
 
-  test('formatage des distances et des prix', () {
-    expect(formaterDistance(350), '350 m');
-    expect(formaterDistance(2450), '2,5 km');
-    expect(formaterPrix(25000), '25 000 FCFA');
-    expect(formaterPrix(null), '');
+  testWidgets('fiche station : signalement d\'une rupture', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: FicheStationScreen(stationId: 's1', distanceM: 900),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Station Démo Bè'), findsWidgets);
+
+    // Premier carburant de la liste : Super.
+    final rupture = find.widgetWithText(OutlinedButton, 'Rupture');
+    await tester.scrollUntilVisible(rupture.first, 200,
+        scrollable: find.byType(Scrollable).last);
+    await tester.ensureVisible(rupture.first);
+    await tester.pumpAndSettle();
+    await tester.tap(rupture.first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Signalement envoyé, merci.'), findsOneWidget);
+    expect(find.textContaining('1 signalement(s) de rupture'), findsOneWidget);
+    final etats = await repo.carburants('s1');
+    expect(
+        etats
+            .firstWhere((e) => e.carburant == Carburant.superSansPlomb)
+            .signalementsRupture,
+        1);
   });
 
-  test('liens de contact', () {
-    expect(nettoyerTelephone('+228 90 12-34 56'), '+22890123456');
-    expect(lienWhatsApp('+228 90 12 34 56').toString(),
-        'https://wa.me/22890123456');
-    expect(lienAppel('90 12 34 56').toString(), 'tel:90123456');
+  testWidgets('gérant : connexion puis invitation à inscrire sa station',
+      (tester) async {
+    await tester.pumpWidget(const StationsApp(roleInitial: roleGerant));
+    expect(find.text('Espace gérant de station'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '90000000');
+    await tester.tap(find.text('Recevoir le code'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), DemoRepository.codeDemo);
+    await tester.tap(find.text('Valider'));
+    await tester.pumpAndSettle();
+
+    expect(repo.telephoneConnecte, '+22890000000');
+    expect(find.text('Inscrire ma station'), findsOneWidget);
   });
 }

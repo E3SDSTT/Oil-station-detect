@@ -7,44 +7,40 @@ import '../../services/location_service.dart';
 import '../../services/repository.dart';
 import '../../widgets/selecteur_position.dart';
 
-/// Création ou modification de la boutique du commerçant connecté.
-class FormulaireBoutiqueScreen extends StatefulWidget {
-  final Boutique? boutique;
+/// Création ou modification de la station du gérant connecté.
+class FormulaireStationScreen extends StatefulWidget {
+  final Station? station;
 
-  const FormulaireBoutiqueScreen({super.key, this.boutique});
+  const FormulaireStationScreen({super.key, this.station});
 
   @override
-  State<FormulaireBoutiqueScreen> createState() =>
-      _FormulaireBoutiqueScreenState();
+  State<FormulaireStationScreen> createState() =>
+      _FormulaireStationScreenState();
 }
 
-class _FormulaireBoutiqueScreenState extends State<FormulaireBoutiqueScreen> {
+class _FormulaireStationScreenState extends State<FormulaireStationScreen> {
   final _repo = Repository.instance;
   final _form = GlobalKey<FormState>();
-  late final _nom = TextEditingController(text: widget.boutique?.nom);
-  late final _description =
-      TextEditingController(text: widget.boutique?.description);
-  late final _adresse = TextEditingController(text: widget.boutique?.adresse);
+  late final _nom = TextEditingController(text: widget.station?.nom);
+  late final _compagnie =
+      TextEditingController(text: widget.station?.compagnie);
+  late final _adresse = TextEditingController(text: widget.station?.adresse);
+  late final _ville = TextEditingController(text: widget.station?.ville);
   late final _telephone = TextEditingController(
-    text: widget.boutique?.telephone ??
-        Repository.instance.telephoneConnecte,
+    text: widget.station?.telephone ?? Repository.instance.telephoneConnecte,
   );
-  late final _whatsapp = TextEditingController(text: widget.boutique?.whatsapp);
-  late final _horaires = TextEditingController(text: widget.boutique?.horaires);
+  late final _whatsapp = TextEditingController(text: widget.station?.whatsapp);
+  late final _horaires = TextEditingController(text: widget.station?.horaires);
 
   late LatLng _position =
-      widget.boutique?.position ?? AppConfig.positionParDefaut;
-  late int? _categorieId = widget.boutique?.categorieId;
-  List<Categorie> _categories = [];
+      widget.station?.position ?? AppConfig.positionParDefaut;
+  late String? _region = widget.station?.region;
   bool _enregistrement = false;
 
   @override
   void initState() {
     super.initState();
-    _repo.categories().then((c) {
-      if (mounted) setState(() => _categories = c);
-    });
-    if (widget.boutique == null) {
+    if (widget.station == null) {
       LocationService.positionActuelle().then((r) {
         if (mounted) setState(() => _position = r.position);
       });
@@ -53,7 +49,9 @@ class _FormulaireBoutiqueScreenState extends State<FormulaireBoutiqueScreen> {
 
   @override
   void dispose() {
-    for (final c in [_nom, _description, _adresse, _telephone, _whatsapp, _horaires]) {
+    for (final c in [
+      _nom, _compagnie, _adresse, _ville, _telephone, _whatsapp, _horaires,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -64,22 +62,28 @@ class _FormulaireBoutiqueScreenState extends State<FormulaireBoutiqueScreen> {
 
   Future<void> _enregistrer() async {
     if (!_form.currentState!.validate()) return;
+    if (!BornesTogo.contient(_position)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text("Placez l'épingle sur votre station, au Togo.")));
+      return;
+    }
     setState(() => _enregistrement = true);
     try {
-      final b = await _repo.enregistrerBoutique(Boutique(
-        id: widget.boutique?.id,
+      final s = await _repo.enregistrerStation(Station(
+        id: widget.station?.id,
         nom: _nom.text.trim(),
-        description: _texte(_description),
-        categorieId: _categorieId,
+        compagnie: _texte(_compagnie),
         adresse: _texte(_adresse),
+        ville: _texte(_ville),
+        region: _region!,
         telephone: _telephone.text.trim(),
         whatsapp: _texte(_whatsapp),
         horaires: _texte(_horaires),
-        ouvert: widget.boutique?.ouvert ?? true,
+        ouvert: widget.station?.ouvert ?? true,
         lat: _position.latitude,
         lng: _position.longitude,
       ));
-      if (mounted) Navigator.of(context).pop(b);
+      if (mounted) Navigator.of(context).pop(s);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -91,12 +95,16 @@ class _FormulaireBoutiqueScreenState extends State<FormulaireBoutiqueScreen> {
     }
   }
 
+  InputDecoration _deco(String label) =>
+      InputDecoration(labelText: label, border: const OutlineInputBorder());
+
   @override
   Widget build(BuildContext context) {
     const espace = SizedBox(height: 12);
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.boutique == null ? 'Ma boutique' : 'Modifier ma boutique'),
+        title: Text(
+            widget.station == null ? 'Ma station' : 'Modifier ma station'),
       ),
       body: Form(
         key: _form,
@@ -106,36 +114,45 @@ class _FormulaireBoutiqueScreenState extends State<FormulaireBoutiqueScreen> {
             TextFormField(
               controller: _nom,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Nom de la boutique *',
-                border: OutlineInputBorder(),
-              ),
+              decoration: _deco('Nom de la station *'),
               validator: (v) => (v == null || v.trim().length < 2)
-                  ? 'Indiquez le nom de la boutique'
+                  ? 'Indiquez le nom de la station'
                   : null,
             ),
             espace,
-            DropdownButtonFormField<int>(
-              initialValue: _categorieId,
+            TextFormField(
+              controller: _compagnie,
+              textCapitalization: TextCapitalization.words,
+              decoration: _deco('Compagnie / enseigne'),
+            ),
+            espace,
+            DropdownButtonFormField<String>(
+              initialValue: _region,
               isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Catégorie principale',
-                border: OutlineInputBorder(),
-              ),
+              decoration: _deco('Région *'),
               items: [
-                for (final c in _categories)
-                  DropdownMenuItem(value: c.id, child: Text(c.nom)),
+                for (final r in regionsTogo)
+                  DropdownMenuItem(value: r, child: Text(r)),
               ],
-              onChanged: (v) => setState(() => _categorieId = v),
+              validator: (v) => v == null ? 'Choisissez la région' : null,
+              onChanged: (v) => setState(() => _region = v),
+            ),
+            espace,
+            TextFormField(
+              controller: _ville,
+              textCapitalization: TextCapitalization.words,
+              decoration: _deco('Ville / localité (ex. Kpalimé)'),
+            ),
+            espace,
+            TextFormField(
+              controller: _adresse,
+              decoration: _deco('Repère / adresse (ex. carrefour du marché)'),
             ),
             espace,
             TextFormField(
               controller: _telephone,
               keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                labelText: 'Téléphone *',
-                border: OutlineInputBorder(),
-              ),
+              decoration: _deco('Téléphone *'),
               validator: (v) => (v == null || v.trim().length < 8)
                   ? 'Numéro de téléphone requis'
                   : null,
@@ -144,41 +161,18 @@ class _FormulaireBoutiqueScreenState extends State<FormulaireBoutiqueScreen> {
             TextFormField(
               controller: _whatsapp,
               keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                labelText: 'Numéro WhatsApp (avec indicatif, ex. +228…)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            espace,
-            TextFormField(
-              controller: _adresse,
-              decoration: const InputDecoration(
-                labelText: 'Repère / adresse (ex. près du marché de Bè)',
-                border: OutlineInputBorder(),
-              ),
+              decoration: _deco('Numéro WhatsApp (avec indicatif, ex. +228…)'),
             ),
             espace,
             TextFormField(
               controller: _horaires,
-              decoration: const InputDecoration(
-                labelText: 'Horaires (ex. Lun–Sam 7h–19h)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            espace,
-            TextFormField(
-              controller: _description,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Description',
-                border: OutlineInputBorder(),
-              ),
+              decoration: _deco('Horaires (ex. 24h/24, 6h–22h)'),
             ),
             const SizedBox(height: 20),
-            Text('Emplacement de la boutique',
+            Text('Emplacement de la station',
                 style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
-            const Text('Touchez la carte pour placer l\'épingle sur votre boutique.'),
+            const Text("Touchez la carte pour placer l'épingle sur la station."),
             const SizedBox(height: 8),
             SelecteurPosition(
               position: _position,

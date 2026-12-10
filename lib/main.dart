@@ -3,13 +3,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
-import 'screens/acheteur/recherche_screen.dart';
+import 'screens/automobiliste/stations_screen.dart';
 import 'screens/choix_profil_screen.dart';
-import 'screens/commercant/espace_commercant_screen.dart';
+import 'screens/gerant/espace_gerant_screen.dart';
 import 'services/demo_repository.dart';
 import 'services/repository.dart';
 
 const cleRole = 'role';
+const roleAutomobiliste = 'automobiliste';
+const roleGerant = 'gerant';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,27 +26,25 @@ Future<void> main() async {
     Repository.instance = DemoRepository();
   }
   final prefs = await SharedPreferences.getInstance();
-  runApp(ProxiMarketApp(roleInitial: prefs.getString(cleRole)));
+  runApp(StationsApp(roleInitial: prefs.getString(cleRole)));
 }
 
-class ProxiMarketApp extends StatelessWidget {
+class StationsApp extends StatelessWidget {
   final String? roleInitial;
 
-  const ProxiMarketApp({super.key, this.roleInitial});
+  const StationsApp({super.key, this.roleInitial});
 
   @override
   Widget build(BuildContext context) {
-    final Widget accueil;
-    if (roleInitial == 'acheteur') {
-      accueil = const RechercheScreen();
-    } else if (roleInitial == 'commercant') {
-      accueil = const EspaceCommercantScreen();
-    } else {
-      accueil = const ChoixProfilScreen();
-    }
+    // Un rôle inconnu (ex. ancien « acheteur ») renvoie au choix du profil.
+    final Widget accueil = switch (roleInitial) {
+      roleAutomobiliste => const StationsScreen(),
+      roleGerant => const EspaceGerantScreen(),
+      _ => const ChoixProfilScreen(),
+    };
 
     return MaterialApp(
-      title: 'ProxiMarket',
+      title: AppConfig.nomAppli,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B7A55)),

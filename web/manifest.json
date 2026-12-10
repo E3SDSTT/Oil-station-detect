@@ -1,6 +1,6 @@
 {
-    "name": "proximarket",
-    "short_name": "proximarket",
+    "name": "Oil Station Detect",
+    "short_name": "Stations",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
